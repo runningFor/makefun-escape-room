@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Clockmaker's Study — Escape Room</title>
+<style>
+ html,body{margin:0;height:100%;background:#10151d;display:flex;align-items:center;justify-content:center}
+ canvas{max-width:100vw;max-height:100vh;box-shadow:0 18px 60px rgba(0,0,0,.6);cursor:pointer}
+</style></head><body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+'use strict';
+const W=1280,H=720,CODE='620';
+const ITEMS={
+ brassKey:{name:'Brass key',short:'Brass key'},
+ screwdriver:{name:'Screwdriver',short:'Screwdriver'},
+ note:{name:'Torn note',short:'Torn note'},
+ cutters:{name:'Bolt cutters',short:'Bolt cutters'},
+ ironKey:{name:'Iron door key',short:'Iron key'}};
+function createState(){return{mode:'title',overlay:null,inv:[],selected:null,
+ plant:false,drawer:false,vent:false,safe:false,chain:false,door:false,
+ code:'',clicks:0,hints:0,time:0,lamp:true,hover:null,shake:0,
+ msg:'The study door clicks shut behind you. Three locks stand between you and the night air.'};}
+function has(s,id){return s.inv.includes(id);}
+function give(s,id){if(!has(s,id))s.inv.push(id);s.selected=id;}
+function locksDone(s){return (s.drawer?1:0)+(s.safe?1:0)+((s.chain&&s.door)?1:0);}
+function hint(s){s.hints++;
+ if(!s.plant)return 'Something glints in the soil of the potted plant.';
+ if(!s.drawer)return 'That brass key looks desk-drawer sized.';
+ if(!s.vent)return 'A screwdriver, a vent cover with four screws... you do the maths.';
+ if(!s.safe)return 'Read the torn note, then look at the stopped clock. Add two hours.';
+ if(!s.chain)return 'Bolt cutters versus a door chain is not a fair fight.';
+ if(!s.door)return 'Cut chain, iron key, door handle. In that order, ideally.';
+ return 'You are already free. Enjoy it.';}
+const HOTSPOTS=[
+ {id:'door',x:1062,y:92,w:168,h:448,label:'Locked door'},
+ {id:'safe',x:878,y:368,w:156,h:152,label:'Keypad safe'},
+ {id:'clock',x:888,y:92,w:104,h:124,label:'Stopped clock'},
+ {id:'drawer',x:498,y:392,w:110,h:58,label:'Desk drawer'},
+ {id:'vent',x:258,y:146,w:88,h:74,label:'Vent cover'},
+ {id:'plant',x:244,y:372,w:96,h:150,label:'Potted plant'},
+ {id:'painting',x:430,y:108,w:162,h:132,label:'Painting'},
+ {id:'window',x:640,y:96,w:212,h:248,label:'Window'},
+ {id:'books',x:38,y:112,w:196,h:356,label:'Bookshelf'},
+ {id:'lamp',x:352,y:272,w:74,h:110,label:'Desk lamp'}];
+function inRect(x,y,r){return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
+function click(s,x,y){
+ if(s.mode==='title'){if(inRect(x,y,{x:490,y:438,w:300,h:64})){s.mode='play';s.msg='Find a way out. Click anything that looks suspicious — most of it is.';}return s;}
+ if(s.mode==='win'){if(inRect(x,y,{x:490,y:470,w:300,h:58})){Object.assign(s,createState());s.mode='play';s.msg='Back in the study. The locks have reset, smugly.';}return s;}
+ s.clicks++;
+ if(s.overlay==='keypad'){
+   if(inRect(x,y,{x:790,y:150,w:44,h:44})){s.overlay=null;s.code='';return s;}
+   const keys=['1','2','3','4','5','6','7','8','9','C','0','OK'];
+   for(let i=0;i<12;i++){const bx=520+(i%3)*88,by=300+Math.floor(i/3)*66;
+     if(inRect(x,y,{x:bx,y:by,w:72,h:52})){const k=keys[i];
+       if(k==='C')s.code='';
+       else if(k==='OK'){if(s.code===CODE){s.safe=true;s.overlay=null;give(s,'ironKey');
+           s.msg='620. The safe sighs open: an iron door key, heavy as a promise.';}
+         else{s.msg='The keypad buzzes, unimpressed. Wrong code.';s.code='';s.shake=8;}}
+       else if(s.code.length<3)s.code+=k;
+       return s;}}
+   return s;}
+ if(s.overlay){if(inRect(x,y,{x:790,y:150,w:44,h:44})||!inRect(x,y,{x:430,y:140,w:420,h:420}))s.overlay=null;return s;}
+ if(inRect(x,y,{x:1086,y:10,w:82,h:34})){s.msg='Hint: '+hint(s);return s;}
+ if(inRect(x,y,{x:1178,y:10,w:88,h:34})){const t=s.time;Object.assign(s,createState());s.mode='play';s.msg='Reset. The study pretends nothing happened.';return s;}
+ // inventory slots
+ for(let i=0;i<s.inv.length;i++){const r={x:28+i*104,y:626,w:92,h:78};
+   if(inRect(x,y,r)){const id=s.inv[i];s.selected=id;
+     if(id==='note')s.overlay='note';
+     else s.msg=ITEMS[id].name+' selected. Now click where it belongs.';
+     return s;}}
+ const spot=HOTSPOTS.find(h=>inRect(x,y,h));
+ if(!spot){s.msg='Nothing there but dust and good intentions.';return s;}
+ switch(spot.id){
+  case 'plant':
+   if(!s.plant){s.plant=true;give(s,'brassKey');s.msg='Buried in the soil: a small brass key. The plant says nothing.';}
+   else s.msg='Just soil now. The plant remains professionally silent.';break;
+  case 'drawer':
+   if(s.drawer)s.msg='Empty, except for a pencil worn down to a rumour.';
+   else if(has(s,'brassKey')){s.drawer=true;give(s,'screwdriver');give(s,'note');s.selected='note';
+     s.msg='The brass key turns. Inside: a screwdriver and a torn note. Click the note to read it.';}
+   else s.msg='Locked. A small brass keyhole winks at you.';break;
+  case 'vent':
+   if(s.vent)s.msg='The vent gapes empty. Somewhere, a screw rolls free.';
+   else if(has(s,'screwdriver')){s.vent=true;give(s,'cutters');
+     s.msg='Four screws later, behind the vent: bolt cutters. Who hides bolt cutters in a vent? A clockmaker, apparently.';}
+   else s.msg='A vent cover, held by four screws. You need a screwdriver.';break;
+  case 'clock':s.overlay='clock';break;
+  case 'safe':
+   if(s.safe)s.msg='The safe stands open and empty, its secret spent.';
+   else{s.overlay='keypad';s.code='';}break;
+  case 'door':
+   if(!s.chain&&has(s,'cutters')){s.chain=true;s.msg='SNIP. The chain drops like a bad habit. Now the iron key.';}
+   else if(!s.chain)s.msg='A chain and padlock bar the door — and there is a keyhole below them. Two problems, one door.';
+   else if(has(s,'ironKey')){s.door=true;s.mode='win';}
+   else s.msg='Chain cut, but the door itself is still locked. You need its key.';break;
+  case 'painting':s.msg='A lighthouse, painted crooked on purpose. Behind it: only wall, and disappointment.';break;
+  case 'window':s.msg='Moonlight, rooftops, and a three-storey drop. The window is not the way out.';break;
+  case 'books':s.msg='Horology, escapements, one cookbook with suspicious stains. No hidden lever. You checked twice.';break;
+  case 'lamp':s.lamp=!s.lamp;s.msg=s.lamp?'The lamp hums back to life.':'Darkness, but make it cosy. Click the lamp again.';break;
+ }
+ return s;}
+function fmt(t){const m=Math.floor(t/60),ss=Math.floor(t%60);return m+':'+String(ss).padStart(2,'0');}
+// ---- rendering: draw-command list, painted identically by canvas & screenshot rasteriser ----
+function render(s){const C=[];
+ const R=(x,y,w,h,c,a)=>C.push({t:'rect',x,y,w,h,c,a:a==null?1:a});
+ const Ci=(x,y,r,c,a)=>C.push({t:'circle',x,y,r,c,a:a==null?1:a});
+ const E=(x,y,rx,ry,c,a)=>C.push({t:'ellipse',x,y,rx,ry,c,a:a==null?1:a});
+ const L=(x1,y1,x2,y2,w,c,a)=>C.push({t:'line',x1,y1,x2,y2,w,c,a:a==null?1:a});
+ const P=(pts,c,a)=>C.push({t:'poly',pts,c,a:a==null?1:a});
+ const T=(txt,x,y,size,c,align,a)=>C.push({t:'text',txt,x,y,size,c,align:align||'left',a:a==null?1:a});
+ // wall & floor
+ R(0,54,W,416,'#23404a');R(0,54,W,120,'#2a4c57');
+ for(let i=0;i<16;i++)R(i*84,54,3,416,'#1d353f',.55);
+ R(0,438,W,34,'#17303a');R(0,438,W,5,'#c9a35c');
+ P([[0,472],[W,472],[W,612],[0,612]],'#5a3d26');
+ for(let i=0;i<=12;i++)L(i*118-60,612,300+i*62,472,3,'#452d1b',.8);
+ for(let i=0;i<4;i++)L(0,500+i*34,W,500+i*34,2,'#6b4a2e',.6);
+ // rug
+ P([[330,612],[950,612],[860,522],[420,522]],'#7c2f35');
+ P([[372,600],[908,600],[838,534],[442,534]],'#8f3a3f');
+ P([[452,588],[828,588],[786,546],[494,546]],'#6e2830');
+ for(let i=0;i<7;i++)Ci(510+i*44,568,7,'#c9a35c',.8);
+ // window + moonlight
+ R(640,96,212,248,'#0e2233');R(652,108,188,224,'#16344d');
+ Ci(782,158,30,'#f4e9c8');Ci(770,150,26,'#16344d');
+ [[680,140],[712,196],[676,262],[806,238],[742,128],[700,306]].forEach(p=>Ci(p[0],p[1],3,'#ffeeb8'));
+ P([[668,332],[824,332],[700,300],[760,190]],'#9fc4d8',.14);
+ R(738,108,8,224,'#0e2233');R(652,212,188,8,'#0e2233');
+ R(632,88,228,12,'#3c2a1a');R(632,340,228,12,'#3c2a1a');
+ P([[640,96],[684,96],[672,344],[640,344]],'#5e2430');P([[852,96],[808,96],[820,344],[852,344]],'#5e2430');
+ for(let i=0;i<4;i++){L(652+i*8,100,646+i*8,340,3,'#471a24');L(840-i*8,100,846-i*8,340,3,'#471a24');}
+ P([[700,344],[820,344],[980,560],[760,560]],'#bcd9e8',.10);
+ // bookshelf
+ R(38,112,196,356,'#3c2a1a');R(48,122,176,336,'#2c1e12');
+ const bookCols=['#a63d40','#2e6f6a','#c9a35c','#44588c','#7c4a7e','#b56a32','#3f7a4e','#8c3b54'];
+ let seed=7;const rnd=()=>{seed=(seed*37+11)%997;return seed/997;};
+ for(let shelf=0;shelf<4;shelf++){const y0=140+shelf*84;let x=56;
+   while(x<208){const bw=13+rnd()*13,bh=52+rnd()*16;
+     R(x,y0+64-bh,bw,bh,bookCols[Math.floor(rnd()*8)]);
+     R(x+2,y0+70-bh,bw-4,4,'#e8d9b0',.75);x+=bw+3;}
+   R(48,y0+64,176,8,'#4a3420');}
+ Ci(196,168,17,'#c9a35c');Ci(196,168,12,'#f2e4bc');L(196,168,196,158,3,'#333333');L(196,168,204,172,3,'#333333');
+ // vent
+ R(258,146,88,74,'#31454e');R(264,152,76,62,s.vent?'#0c1418':'#3d5561');
+ if(!s.vent)for(let i=0;i<4;i++)R(270,160+i*14,64,6,'#22363f');
+ else P([[264,214],[340,214],[322,246],[282,246]],'#3d5561');
+ [[266,154],[338,154],[266,212],[338,212]].forEach(p=>Ci(p[0],p[1],4,'#c9ccd2'));
+ // painting (crooked lighthouse)
+ P([[436,116],[588,104],[596,232],[444,244]],'#c9a35c');
+ P([[448,126],[578,115],[585,222],[455,233]],'#274b63');
+ Ci(548,142,17,'#f4e9c8');P([[492,222],[512,150],[532,222]],'#e8e2d2');
+ R(499,176,26,12,'#a63d40');R(504,198,18,10,'#a63d40');Ci(512,146,9,'#ffe28a');
+ P([[512,146],[578,122],[578,168]],'#ffe28a',.35);
+ P([[448,214],[585,204],[585,222],[455,233]],'#17344a');
+ // clock
+ Ci(940,154,56,'#3c2a1a');Ci(940,154,47,'#f2e4bc');Ci(940,154,42,'#fbf3da');
+ for(let i=0;i<12;i++){const a=i*Math.PI/6;L(940+Math.sin(a)*36,154-Math.cos(a)*36,940+Math.sin(a)*41,154-Math.cos(a)*41,3,'#5a4632');}
+ L(940,154,940+26,154+8,6,'#333333');L(940,154,940-4,154+34,4,'#333333');Ci(940,154,6,'#a63d40');
+ T('4:20',940,232,17,'#e8d9b0','center');
+ // desk
+ R(330,382,292,18,'#4a3420');R(342,400,268,96,'#3c2a1a');
+ R(356,410,120,36,'#4a3420');R(356,456,120,30,'#43301d');
+ R(498,392,110,58,'#543b24');R(506,400,94,42,s.drawer?'#2c1e12':'#5e4429');
+ if(s.drawer)P([[506,442],[600,442],[592,470],[514,470]],'#6b4a2e');
+ Ci(553,421,7,'#c9a35c');if(!s.drawer){Ci(553,421,3,'#2c1e12');}
+ R(344,496,16,48,'#33241a');R(596,496,16,48,'#33241a');
+ // papers, mug, lamp
+ P([[420,382],[486,376],[492,360],[428,364]],'#e8e2d2');L(434,370,480,366,2,'#9aa3ad');L(436,376,476,372,2,'#9aa3ad');
+ R(596,356,26,26,'#a63d40');E(628,369,8,10,'#a63d40');
+ if(s.lamp){Ci(390,300,86,'#ffd98a',.16);Ci(390,300,52,'#ffd98a',.18);}
+ L(388,382,388,322,7,'#222222');P([[356,322],[424,322],[404,272],[376,272]],s.lamp?'#e0a83c':'#8a6a34');
+ Ci(390,316,13,s.lamp?'#fff0bc':'#6b5a3a');E(390,386,34,7,'#222222');
+ // plant
+ P([[262,452],[322,452],[312,522],[272,522]],'#a65a38');R(256,438,72,18,'#b96a42');
+ E(292,442,30,8,'#3a2a1c');
+ const leaves=[[292,440,250,368],[292,440,292,348],[292,440,336,372],[292,440,262,392],[292,440,324,398],[292,440,292,386]];
+ leaves.forEach((l,i)=>{L(l[0],l[1],l[2],l[3],6,'#2e6f4e');
+   P([[l[2],l[3]],[l[2]-20,l[3]+26],[l[2]+4,l[3]+34]],i%2?'#3f8a5e':'#357a52');
+   P([[l[2],l[3]],[l[2]+22,l[3]+22],[l[2]+2,l[3]+36]],'#2e6f4e');});
+ if(!s.plant){Ci(276,440,6,'#e8c15c');L(276,440,292,432,4,'#e8c15c');}
+ // safe
+ R(878,368,156,152,'#2b343c');R(888,378,136,132,'#39434c');
+ R(896,386,84,116,s.safe?'#141a1f':'#454f58');
+ if(s.safe){R(896,386,84,116,'#10151a');T('EMPTY',938,452,15,'#5a6a74','center');}
+ else{Ci(938,430,30,'#222a31');Ci(938,430,22,'#c9ccd2');Ci(938,430,8,'#39434c');
+   for(let i=0;i<8;i++){const a=i*Math.PI/4;L(938+Math.sin(a)*16,430-Math.cos(a)*16,938+Math.sin(a)*21,430-Math.cos(a)*21,3,'#39434c');}
+   R(912,472,52,18,'#1d6f5e');T('KEYPAD',938,486,12,'#bff0dd','center');}
+ R(990,392,22,92,'#222a31');[404,428,452].forEach(y=>Ci(1001,y,5,'#7d8894'));
+ // door
+ R(1054,84,184,456,'#33241a');
+ if(s.door){R(1068,96,156,432,'#ffe9b0');P([[1068,528],[1224,528],[1280,612],[980,612]],'#ffe9b0',.35);
+   Ci(1146,240,52,'#fff6d8');T('FREEDOM',1146,470,26,'#8a6a34','center');}
+ else{R(1068,96,156,432,'#5e3d24');
+   R(1086,118,120,150,'#54371f');R(1096,128,100,130,'#5e3d24');
+   R(1086,300,120,196,'#54371f');R(1096,310,100,176,'#5e3d24');
+   Ci(1196,318,11,'#c9a35c');R(1188,332,16,26,'#8a6a34');Ci(1196,343,4,'#2c1e12');
+   if(!s.chain){for(let i=0;i<9;i++){E(1084+i*16,262+(i%2)*7,11,7,'#9aa3ad');E(1084+i*16,262+(i%2)*7,6,3,'#5e3d24');}
+     R(1132,272,30,36,'#39434c');E(1147,272,13,13,'#9aa3ad');E(1147,272,8,8,'#5e3d24');Ci(1147,288,5,'#c9ccd2');}
+   else{P([[1076,470],[1130,500],[1120,514],[1068,486]],'#9aa3ad');P([[1160,500],[1214,472],[1222,486],[1170,516]],'#8a939e');}}
+ // hover label
+ if(s.hover&&s.mode==='play'&&!s.overlay){const h=HOTSPOTS.find(v=>v.id===s.hover);
+   if(h){R(h.x,h.y,h.w,h.h,'#ffe28a',.10);const tw=h.label.length*9+22;
+     R(Math.min(h.x,W-tw-8),Math.max(60,h.y-34),tw,26,'#10151d',.88);
+     T(h.label,Math.min(h.x,W-tw-8)+11,Math.max(60,h.y-34)+18,15,'#ffe9b0');}}
+ // top HUD
+ R(0,0,W,54,'#10151d');T("THE CLOCKMAKER'S STUDY",24,35,22,'#f2e4bc');
+ const lockNames=['Drawer','Safe','Door'],lockState=[s.drawer,s.safe,s.chain&&s.door];
+ lockNames.forEach((n,i)=>{const x=430+i*150;
+   R(x,12,136,30,lockState[i]?'#1d5e4a':'#26313c');
+   T((lockState[i]?'✓ ':'○ ')+n,x+68,33,16,lockState[i]?'#bff0dd':'#c9d4de','center');});
+ T(''+fmt(s.time),980,35,19,'#e8d9b0','center');
+ R(1086,10,82,34,'#c9a35c');T('HINT',1127,33,16,'#241a0c','center');
+ R(1178,10,88,34,'#39434c');T('RESTART',1222,33,15,'#e8eef4','center');
+ // bottom bar: inventory + message
+ R(0,612,W,108,'#141c26');R(0,612,W,4,'#c9a35c');
+ for(let i=0;i<5;i++){const x=28+i*104,id=s.inv[i];
+   R(x,626,92,78,id&&s.selected===id?'#3d3420':'#1e2936');
+   R(x,626,92,4,id&&s.selected===id?'#ffe28a':'#39434c');
+   if(id){drawItem(x+46,656,id);T(ITEMS[id].short,x+46,696,13,'#e8eef4','center');}}
+ R(560,626,692,78,'#1a2431');
+ wrap(s.msg,62).slice(0,3).forEach((ln,i)=>T(ln,578,652+i*22,17,'#e8eef4'));
+ function drawItem(cx,cy,id){
+  if(id==='brassKey'||id==='ironKey'){const c=id==='brassKey'?'#e8c15c':'#9aa3ad';
+    Ci(cx-16,cy,11,c);Ci(cx-16,cy,5,'#1e2936');L(cx-6,cy,cx+24,cy,6,c);
+    L(cx+14,cy,cx+14,cy+11,5,c);L(cx+23,cy,cx+23,cy+9,5,c);}
+  else if(id==='screwdriver'){L(cx-24,cy+14,cx+8,cy-12,6,'#c9ccd2');
+    P([[cx+4,cy-16],[cx+26,cy-24],[cx+30,cy-12],[cx+12,cy-4]],'#a63d40');}
+  else if(id==='note'){R(cx-18,cy-20,36,42,'#e8e2d2');
+    [ -10,0,10].forEach(dy=>L(cx-11,cy+dy,cx+11,cy+dy,3,'#8a939e'));}
+  else if(id==='cutters'){L(cx-22,cy-18,cx+6,cy+2,7,'#9aa3ad');L(cx-22,cy+18,cx+6,cy-2,7,'#7d8894');
+    L(cx+4,cy,cx+26,cy-16,8,'#a63d40');L(cx+4,cy,cx+26,cy+16,8,'#a63d40');Ci(cx,cy,6,'#39434c');}}
+ // overlays
+ if(s.mode==='title'){R(0,54,W,558,'#0a0f16',.62);
+   T("THE CLOCKMAKER'S STUDY",640,250,52,'#f2e4bc','center');
+   T('One room. Three locks. A clock that lies.',640,296,24,'#c9d4de','center');
+   T('Click to search · collect tools · crack the keypad · cut the chain',640,338,19,'#8fa3b4','center');
+   R(490,438,300,64,'#c9a35c');T('START ESCAPING',640,480,24,'#241a0c','center');}
+ if(s.overlay==='note'||s.overlay==='clock'||s.overlay==='keypad'){
+   R(0,54,W,558,'#0a0f16',.66);R(430,140,420,420,'#1e2936');R(430,140,420,6,'#c9a35c');
+   R(790,150,44,44,'#39434c');T('✕',812,182,24,'#e8eef4','center');}
+ if(s.overlay==='note'){R(486,196,308,300,'#e8e2d2');
+   T('a torn note, in shaky ink:',640,246,19,'#5a4632','center');
+   T('"The clock lies.',640,306,30,'#33302a','center');
+   T('Add two hours',640,352,30,'#33302a','center');
+   T('and it tells the truth."',640,398,30,'#33302a','center');
+   T('— E.',740,452,20,'#5a4632','center');}
+ if(s.overlay==='clock'){Ci(640,330,118,'#3c2a1a');Ci(640,330,104,'#fbf3da');
+   for(let i=0;i<12;i++){const a=i*Math.PI/6;
+     T(String(i===0?12:i),640+Math.sin(a)*82,330-Math.cos(a)*82+8,22,'#5a4632','center');}
+   L(640,330,640+58,330+18,10,'#333333');L(640,330,640-9,330+76,7,'#333333');Ci(640,330,11,'#a63d40');
+   T('Stopped at 4:20. It has been 4:20 for years.',640,512,20,'#e8eef4','center');}
+ if(s.overlay==='keypad'){T('SAFE KEYPAD',640,196,28,'#f2e4bc','center');
+   R(520,216,240,58,'#0f2a22');
+   T((s.code+'___').slice(0,3).split('').join(' '),640,256,36,'#7dffc8','center');
+   const keys=['1','2','3','4','5','6','7','8','9','C','0','OK'];
+   keys.forEach((k,i)=>{const bx=520+(i%3)*88,by=300+Math.floor(i/3)*66;
+     R(bx,by,72,52,k==='OK'?'#1d6f5e':'#39434c');T(k,bx+36,by+36,24,'#e8eef4','center');});}
+ if(s.mode==='win'){R(0,54,W,558,'#0a0f16',.55);
+   T('YOU ESCAPED!',640,262,58,'#ffe9b0','center');
+   T('The clockmaker keeps his secrets. You keep the night air.',640,312,23,'#e8eef4','center');
+   T('Time '+fmt(s.time)+'   ·   Clicks '+s.clicks+'   ·   Hints '+s.hints,640,362,22,'#c9d4de','center');
+   T('★ ★ ★',640,412,30,'#c9a35c','center');
+   R(490,470,300,58,'#c9a35c');T('PLAY AGAIN',640,508,23,'#241a0c','center');}
+ return C;}
+function wrap(txt,n){const words=txt.split(' '),lines=[];let cur='';
+ for(const w of words){if((cur+' '+w).trim().length>n){lines.push(cur);cur=w;}else cur=(cur+' '+w).trim();}
+ if(cur)lines.push(cur);return lines;}
+const SCENES=[
+ ()=>createState(),
+ ()=>{const s=createState();s.mode='play';s.time=74;s.plant=true;s.drawer=true;
+   s.inv=['brassKey','screwdriver','note'];s.selected='screwdriver';
+   s.msg='The brass key turns. Inside: a screwdriver and a torn note. Click the note to read it.';return s;},
+ ()=>{const s=createState();s.mode='play';s.time=168;s.plant=true;s.drawer=true;s.vent=true;
+   s.inv=['brassKey','screwdriver','note','cutters'];s.selected='cutters';s.overlay='keypad';s.code='62';
+   s.msg='The clock lies. Add two hours to 4:20...';return s;},
+ ()=>{const s=createState();s.mode='win';s.time=243;s.clicks=31;s.hints=1;
+   s.plant=s.drawer=s.vent=s.safe=s.chain=s.door=true;
+   s.inv=['brassKey','screwdriver','note','cutters','ironKey'];s.selected='ironKey';
+   s.msg='SNIP, click, creak — the door swings open onto the moonlit street.';return s;}];
+globalThis.__game={W,H,createState,click,render,SCENES,HOTSPOTS,locksDone};
+if(typeof document!=='undefined'){
+ const cv=document.getElementById('c'),ctx=cv.getContext('2d');const s=createState();
+ let last=performance.now();
+ function paint(){for(const c of render(s)){ctx.globalAlpha=c.a==null?1:c.a;ctx.fillStyle=c.c;ctx.strokeStyle=c.c;
+   if(c.t==='rect')ctx.fillRect(c.x,c.y,c.w,c.h);
+   else if(c.t==='circle'){ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,7);ctx.fill();}
+   else if(c.t==='ellipse'){ctx.beginPath();ctx.ellipse(c.x,c.y,Math.abs(c.rx),Math.abs(c.ry),0,0,7);ctx.fill();}
+   else if(c.t==='poly'){ctx.beginPath();c.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill();}
+   else if(c.t==='line'){ctx.lineWidth=c.w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(c.x1,c.y1);ctx.lineTo(c.x2,c.y2);ctx.stroke();}
+   else if(c.t==='text'){ctx.font='bold '+c.size+'px system-ui,sans-serif';ctx.textAlign=c.align;ctx.fillText(c.txt,c.x,c.y);}}
+  ctx.globalAlpha=1;}
+ function pos(e){const r=cv.getBoundingClientRect();
+   return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];}
+ cv.addEventListener('click',e=>{const[x,y]=pos(e);click(s,x,y);paint();});
+ cv.addEventListener('mousemove',e=>{const[x,y]=pos(e);
+   const h=HOTSPOTS.find(v=>inRect(x,y,v));const id=h?h.id:null;
+   if(id!==s.hover){s.hover=id;paint();}});
+ setInterval(()=>{const now=performance.now();
+   if(s.mode==='play')s.time+=(now-last)/1000;last=now;paint();},500);
+ paint();}
+</script></body></html>
