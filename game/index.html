@@ -1,12 +1,18 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="The Clockmaker's Study: a single-frame escape room with three locks, a stopped-clock clue and a five-item inventory.">
 <title>The Clockmaker's Study — Escape Room</title>
 <style>
  html,body{margin:0;height:100%;background:#10151d;display:flex;align-items:center;justify-content:center}
- canvas{max-width:100vw;max-height:100vh;box-shadow:0 18px 60px rgba(0,0,0,.6);cursor:pointer}
+ canvas{max-width:100vw;max-height:100dvh;box-shadow:0 18px 60px rgba(0,0,0,.6);cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent}
+ canvas:focus-visible{outline:3px solid #ffe28a;outline-offset:3px}
+ .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ @media (prefers-reduced-motion:reduce){canvas{box-shadow:none}}
 </style></head><body>
-<canvas id="c" width="1280" height="720"></canvas>
+<canvas id="c" width="1280" height="720" tabindex="0" role="img"
+ aria-label="Escape room game. Click or tap objects in the study to search them. Press H for a hint, R to restart, M to toggle sound."></canvas>
+<div id="live" class="sr-only" aria-live="polite"></div>
 <script>
 'use strict';
 const W=1280,H=720,CODE='620';
@@ -19,6 +25,7 @@ const ITEMS={
 function createState(){return{mode:'title',overlay:null,inv:[],selected:null,
  plant:false,drawer:false,vent:false,safe:false,chain:false,door:false,
  code:'',clicks:0,hints:0,time:0,lamp:true,hover:null,shake:0,
+ sound:true,shared:false,
  msg:'The study door clicks shut behind you. Three locks stand between you and the night air.'};}
 function has(s,id){return s.inv.includes(id);}
 function give(s,id){if(!has(s,id))s.inv.push(id);s.selected=id;}
@@ -31,6 +38,10 @@ function hint(s){s.hints++;
  if(!s.chain)return 'Bolt cutters versus a door chain is not a fair fight.';
  if(!s.door)return 'Cut chain, iron key, door handle. In that order, ideally.';
  return 'You are already free. Enjoy it.';}
+function shareText(s){return "I escaped The Clockmaker's Study in "+fmt(s.time)+
+ ' with '+s.clicks+' clicks and '+s.hints+(s.hints===1?' hint':' hints')+'. One room, three locks, a clock that lies.';}
+function restart(s,msg){const sound=s.sound;Object.assign(s,createState());
+ s.sound=sound;s.mode='play';s.msg=msg;return s;}
 const HOTSPOTS=[
  {id:'door',x:1062,y:92,w:168,h:448,label:'Locked door'},
  {id:'safe',x:878,y:368,w:156,h:152,label:'Keypad safe'},
@@ -43,25 +54,31 @@ const HOTSPOTS=[
  {id:'books',x:38,y:112,w:196,h:356,label:'Bookshelf'},
  {id:'lamp',x:352,y:272,w:74,h:110,label:'Desk lamp'}];
 function inRect(x,y,r){return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
+function keypadPress(s,k){
+ if(k==='C')s.code='';
+ else if(k==='OK'){if(s.code===CODE){s.safe=true;s.overlay=null;give(s,'ironKey');
+     s.msg='620. The safe sighs open: an iron door key, heavy as a promise.';}
+   else{s.msg='The keypad buzzes, unimpressed. Wrong code.';s.code='';s.shake=8;}}
+ else if(s.code.length<3)s.code+=k;
+ return s;}
 function click(s,x,y){
  if(s.mode==='title'){if(inRect(x,y,{x:490,y:438,w:300,h:64})){s.mode='play';s.msg='Find a way out. Click anything that looks suspicious — most of it is.';}return s;}
- if(s.mode==='win'){if(inRect(x,y,{x:490,y:470,w:300,h:58})){Object.assign(s,createState());s.mode='play';s.msg='Back in the study. The locks have reset, smugly.';}return s;}
+ if(s.mode==='win'){
+   if(inRect(x,y,{x:490,y:470,w:300,h:58}))return restart(s,'Back in the study. The locks have reset, smugly.');
+   if(inRect(x,y,{x:490,y:540,w:300,h:48})){s.shared=true;s.msg=shareText(s);}
+   return s;}
  s.clicks++;
  if(s.overlay==='keypad'){
    if(inRect(x,y,{x:790,y:150,w:44,h:44})){s.overlay=null;s.code='';return s;}
    const keys=['1','2','3','4','5','6','7','8','9','C','0','OK'];
    for(let i=0;i<12;i++){const bx=520+(i%3)*88,by=300+Math.floor(i/3)*66;
-     if(inRect(x,y,{x:bx,y:by,w:72,h:52})){const k=keys[i];
-       if(k==='C')s.code='';
-       else if(k==='OK'){if(s.code===CODE){s.safe=true;s.overlay=null;give(s,'ironKey');
-           s.msg='620. The safe sighs open: an iron door key, heavy as a promise.';}
-         else{s.msg='The keypad buzzes, unimpressed. Wrong code.';s.code='';s.shake=8;}}
-       else if(s.code.length<3)s.code+=k;
-       return s;}}
+     if(inRect(x,y,{x:bx,y:by,w:72,h:52}))return keypadPress(s,keys[i]);}
    return s;}
  if(s.overlay){if(inRect(x,y,{x:790,y:150,w:44,h:44})||!inRect(x,y,{x:430,y:140,w:420,h:420}))s.overlay=null;return s;}
+ if(inRect(x,y,{x:1004,y:10,w:72,h:34})){s.sound=!s.sound;
+   s.msg=s.sound?'Sound on. The study ticks approvingly.':'Sound off. Silence, apart from the lying clock.';return s;}
  if(inRect(x,y,{x:1086,y:10,w:82,h:34})){s.msg='Hint: '+hint(s);return s;}
- if(inRect(x,y,{x:1178,y:10,w:88,h:34})){const t=s.time;Object.assign(s,createState());s.mode='play';s.msg='Reset. The study pretends nothing happened.';return s;}
+ if(inRect(x,y,{x:1178,y:10,w:88,h:34}))return restart(s,'Reset. The study pretends nothing happened.');
  // inventory slots
  for(let i=0;i<s.inv.length;i++){const r={x:28+i*104,y:626,w:92,h:78};
    if(inRect(x,y,r)){const id=s.inv[i];s.selected=id;
@@ -91,13 +108,32 @@ function click(s,x,y){
   case 'door':
    if(!s.chain&&has(s,'cutters')){s.chain=true;s.msg='SNIP. The chain drops like a bad habit. Now the iron key.';}
    else if(!s.chain)s.msg='A chain and padlock bar the door — and there is a keyhole below them. Two problems, one door.';
-   else if(has(s,'ironKey')){s.door=true;s.mode='win';}
+   else if(has(s,'ironKey')){s.door=true;s.mode='win';
+     s.msg='SNIP, click, creak — the door swings open onto the moonlit street.';}
    else s.msg='Chain cut, but the door itself is still locked. You need its key.';break;
   case 'painting':s.msg='A lighthouse, painted crooked on purpose. Behind it: only wall, and disappointment.';break;
   case 'window':s.msg='Moonlight, rooftops, and a three-storey drop. The window is not the way out.';break;
   case 'books':s.msg='Horology, escapements, one cookbook with suspicious stains. No hidden lever. You checked twice.';break;
   case 'lamp':s.lamp=!s.lamp;s.msg=s.lamp?'The lamp hums back to life.':'Darkness, but make it cosy. Click the lamp again.';break;
  }
+ return s;}
+// Keyboard play: H hint, R restart, M sound, Esc closes overlays,
+// digits/Backspace/Enter drive the keypad, Space/Enter start or replay.
+function key(s,k){
+ if(k==='m'||k==='M'){s.sound=!s.sound;return s;}
+ if(s.mode==='title'&&(k===' '||k==='Enter'))return click(s,640,470);
+ if(s.mode==='win'&&(k===' '||k==='Enter'))return click(s,640,499);
+ if(s.mode!=='play')return s;
+ if(k==='Escape'&&s.overlay){s.overlay=null;s.code='';return s;}
+ if(s.overlay==='keypad'){
+   if(/^[0-9]$/.test(k))return keypadPress(s,k);
+   if(k==='Backspace'){s.code=s.code.slice(0,-1);return s;}
+   if(k==='Enter')return keypadPress(s,'OK');
+   if(k==='c'||k==='C')return keypadPress(s,'C');
+   return s;}
+ if(s.overlay)return s;
+ if(k==='h'||k==='H')s.msg='Hint: '+hint(s);
+ else if(k==='r'||k==='R')return restart(s,'Reset. The study pretends nothing happened.');
  return s;}
 function fmt(t){const m=Math.floor(t/60),ss=Math.floor(t%60);return m+':'+String(ss).padStart(2,'0');}
 // ---- rendering: draw-command list, painted identically by canvas & screenshot rasteriser ----
@@ -208,7 +244,8 @@ function render(s){const C=[];
  lockNames.forEach((n,i)=>{const x=430+i*150;
    R(x,12,136,30,lockState[i]?'#1d5e4a':'#26313c');
    T((lockState[i]?'✓ ':'○ ')+n,x+68,33,16,lockState[i]?'#bff0dd':'#c9d4de','center');});
- T(''+fmt(s.time),980,35,19,'#e8d9b0','center');
+ T(''+fmt(s.time),948,35,19,'#e8d9b0','center');
+ R(1004,10,72,34,'#39434c');T(s.sound?'SOUND':'MUTED',1040,33,13,'#e8eef4','center');
  R(1086,10,82,34,'#c9a35c');T('HINT',1127,33,16,'#241a0c','center');
  R(1178,10,88,34,'#39434c');T('RESTART',1222,33,15,'#e8eef4','center');
  // bottom bar: inventory + message
@@ -234,6 +271,7 @@ function render(s){const C=[];
    T("THE CLOCKMAKER'S STUDY",640,250,52,'#f2e4bc','center');
    T('One room. Three locks. A clock that lies.',640,296,24,'#c9d4de','center');
    T('Click to search · collect tools · crack the keypad · cut the chain',640,338,19,'#8fa3b4','center');
+   T('Keys: H hint · R restart · M sound · Esc close',640,372,17,'#8fa3b4','center');
    R(490,438,300,64,'#c9a35c');T('START ESCAPING',640,480,24,'#241a0c','center');}
  if(s.overlay==='note'||s.overlay==='clock'||s.overlay==='keypad'){
    R(0,54,W,558,'#0a0f16',.66);R(430,140,420,420,'#1e2936');R(430,140,420,6,'#c9a35c');
@@ -256,11 +294,13 @@ function render(s){const C=[];
    keys.forEach((k,i)=>{const bx=520+(i%3)*88,by=300+Math.floor(i/3)*66;
      R(bx,by,72,52,k==='OK'?'#1d6f5e':'#39434c');T(k,bx+36,by+36,24,'#e8eef4','center');});}
  if(s.mode==='win'){R(0,54,W,558,'#0a0f16',.55);
-   T('YOU ESCAPED!',640,262,58,'#ffe9b0','center');
-   T('The clockmaker keeps his secrets. You keep the night air.',640,312,23,'#e8eef4','center');
-   T('Time '+fmt(s.time)+'   ·   Clicks '+s.clicks+'   ·   Hints '+s.hints,640,362,22,'#c9d4de','center');
-   T('★ ★ ★',640,412,30,'#c9a35c','center');
-   R(490,470,300,58,'#c9a35c');T('PLAY AGAIN',640,508,23,'#241a0c','center');}
+   T('YOU ESCAPED!',640,242,58,'#ffe9b0','center');
+   T('The clockmaker keeps his secrets. You keep the night air.',640,292,23,'#e8eef4','center');
+   T('Time '+fmt(s.time)+'   ·   Clicks '+s.clicks+'   ·   Hints '+s.hints,640,342,22,'#c9d4de','center');
+   T('★ ★ ★',640,390,30,'#c9a35c','center');
+   R(490,470,300,58,'#c9a35c');T('PLAY AGAIN',640,508,23,'#241a0c','center');
+   R(490,540,300,48,'#39434c');
+   T(s.shared?'RESULT COPIED':'COPY RESULT',640,571,19,'#e8eef4','center');}
  return C;}
 function wrap(txt,n){const words=txt.split(' '),lines=[];let cur='';
  for(const w of words){if((cur+' '+w).trim().length>n){lines.push(cur);cur=w;}else cur=(cur+' '+w).trim();}
@@ -277,10 +317,18 @@ const SCENES=[
    s.plant=s.drawer=s.vent=s.safe=s.chain=s.door=true;
    s.inv=['brassKey','screwdriver','note','cutters','ironKey'];s.selected='ironKey';
    s.msg='SNIP, click, creak — the door swings open onto the moonlit street.';return s;}];
-globalThis.__game={W,H,createState,click,render,SCENES,HOTSPOTS,locksDone};
+globalThis.__game={W,H,createState,click,key,render,SCENES,HOTSPOTS,locksDone,shareText};
 if(typeof document!=='undefined'){
- const cv=document.getElementById('c'),ctx=cv.getContext('2d');const s=createState();
- let last=performance.now();
+ const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+ const live=document.getElementById('live');const s=createState();
+ let last=performance.now(),audio=null;
+ function beep(freq,dur){if(!s.sound)return;
+   try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+     const o=audio.createOscillator(),g=audio.createGain();
+     o.frequency.value=freq;o.type='sine';g.gain.value=.06;
+     o.connect(g);g.connect(audio.destination);o.start();
+     g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+dur);
+     o.stop(audio.currentTime+dur);}catch(e){/* sound is optional */}}
  function paint(){for(const c of render(s)){ctx.globalAlpha=c.a==null?1:c.a;ctx.fillStyle=c.c;ctx.strokeStyle=c.c;
    if(c.t==='rect')ctx.fillRect(c.x,c.y,c.w,c.h);
    else if(c.t==='circle'){ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,7);ctx.fill();}
@@ -288,13 +336,22 @@ if(typeof document!=='undefined'){
    else if(c.t==='poly'){ctx.beginPath();c.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fill();}
    else if(c.t==='line'){ctx.lineWidth=c.w;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(c.x1,c.y1);ctx.lineTo(c.x2,c.y2);ctx.stroke();}
    else if(c.t==='text'){ctx.font='bold '+c.size+'px system-ui,sans-serif';ctx.textAlign=c.align;ctx.fillText(c.txt,c.x,c.y);}}
-  ctx.globalAlpha=1;}
+  ctx.globalAlpha=1;if(live&&live.textContent!==s.msg)live.textContent=s.msg;}
  function pos(e){const r=cv.getBoundingClientRect();
    return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];}
- cv.addEventListener('click',e=>{const[x,y]=pos(e);click(s,x,y);paint();});
- cv.addEventListener('mousemove',e=>{const[x,y]=pos(e);
-   const h=HOTSPOTS.find(v=>inRect(x,y,v));const id=h?h.id:null;
+ function act(fn){const before=s.mode;fn();
+   if(s.mode==='win'&&before!=='win'){beep(660,.18);setTimeout(()=>beep(880,.24),140);}
+   else beep(440,.07);
+   if(s.shared&&navigator.clipboard)navigator.clipboard.writeText(shareText(s)).catch(()=>{});
+   paint();}
+ cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.focus();
+   const[x,y]=pos(e);act(()=>click(s,x,y));});
+ cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;
+   const[x,y]=pos(e);const h=HOTSPOTS.find(v=>inRect(x,y,v));const id=h?h.id:null;
    if(id!==s.hover){s.hover=id;paint();}});
+ cv.addEventListener('keydown',e=>{
+   if([' ','Enter','Escape','Backspace'].includes(e.key))e.preventDefault();
+   act(()=>key(s,e.key));});
  setInterval(()=>{const now=performance.now();
    if(s.mode==='play')s.time+=(now-last)/1000;last=now;paint();},500);
  paint();}
