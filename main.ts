@@ -12,6 +12,15 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 mkdirSync(out, { recursive: true });
+// Fail early with a named cause if the cover screenshots are missing or
+// misnamed, instead of letting the dossier build refuse them opaquely.
+const expectedShots = ['01-title.png', '02-searching-the-study.png', '03-keypad.png', '04-escaped.png'];
+const presentShots = readdirSync(join(here, 'screenshots')).sort();
+const missingShots = expectedShots.filter((name) => !presentShots.includes(name));
+if (missingShots.length > 0) {
+  console.error(`main.ts: missing screenshots: ${missingShots.join(', ')}`);
+  process.exit(1);
+}
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 
